@@ -166,6 +166,7 @@ PY
   fi
 
   while IFS= read -r line; do
+    line="${line%$'\r'}"
     [[ -z "$line" ]] && continue
     key="${line%%=*}"
     val="${line#*=}"
@@ -362,7 +363,7 @@ if [[ "$REPORT_PATH" == /* || "$REPORT_PATH" == *".."* || "$REPORT_PATH" == .git
 fi
 
 CURRENT_BRANCH="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || printf 'detached-HEAD')"
-IFS='|' read -r TODAY_DATE CURRENT_HOUR_RAW NOW_DISPLAY <<< "$(resolve_timezone_now "$TIMEZONE")"
+IFS='|' read -r TODAY_DATE CURRENT_HOUR_RAW NOW_DISPLAY <<< "$(resolve_timezone_now "$TIMEZONE" | tr -d '\r')"
 CURRENT_HOUR=$((10#$CURRENT_HOUR_RAW))
 TARGET_HOUR=$((10#$COMMIT_HOUR))
 
@@ -402,7 +403,7 @@ while IFS='|' read -r commit_sha commit_iso commit_subject; do
       existing_auto_subject="$commit_subject"
       break
     fi
-    commit_local_date="$(iso_timestamp_to_local_date "$commit_iso" "$TIMEZONE")"
+    commit_local_date="$(iso_timestamp_to_local_date "$commit_iso" "$TIMEZONE" | tr -d '\r')"
     if [[ "$commit_local_date" == "$TODAY_DATE" ]]; then
       existing_auto_sha="${commit_sha:0:7}"
       existing_auto_subject="$commit_subject"

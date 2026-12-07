@@ -1,0 +1,14 @@
+{
+  "AUTO_COMMIT_ENABLED": true,
+  "TIMEZONE": "Asia/Jakarta",
+  "COMMIT_HOUR": 9,
+  "COMMIT_AUTHOR_NAME": "Priyoga Listyo Ananda",
+  "COMMIT_AUTHOR_EMAIL": "replace-with-verified-or-noreply@users.noreply.github.com",
+  "DRY_RUN": false,
+  "COMMIT_MODE": "empty",
+  "REAL_ACTIVITY": {
+    "REPORT_PATH": "reports/health-report.md",
+    "CHECK_EXTERNAL_LINKS": false,
+    "EXTERNAL_LINK_TIMEOUT_SECONDS": 8
+  }
+}

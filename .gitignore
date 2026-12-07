@@ -1,0 +1,16 @@
+# Local environment overrides and secrets
+.env
+.env.*
+
+# Logs and temporary execution outputs
+*.log
+*.tmp
+.nandcommit-tmp/
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/settings.json
+.idea/

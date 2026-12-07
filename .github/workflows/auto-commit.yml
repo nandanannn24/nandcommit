@@ -1,0 +1,63 @@
+name: NandCommit Daily Automation
+
+on:
+  schedule:
+    # Off-minute schedule (:17) avoids GitHub Actions top-of-hour queue spikes.
+    - cron: '17 9 * * *'
+      timezone: 'Asia/Jakarta'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Test without creating or pushing a commit'
+        type: boolean
+        default: true
+      mode:
+        description: 'Execution mode (from-config uses config/settings.json)'
+        type: choice
+        default: 'from-config'
+        options:
+          - 'from-config'
+          - 'empty'
+          - 'real-activity'
+      ignore_hour_window:
+        description: 'Allow manual execution before COMMIT_HOUR (max 1 auto-commit/day still enforced)'
+        type: boolean
+        default: true
+
+# Deny all permissions by default; grant only contents:write inside the job.
+permissions: {}
+
+concurrency:
+  group: nandcommit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  nandcommit:
+    name: Daily Automated Commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: ${{ vars.AUTO_COMMIT_ENABLED != 'false' }}
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        # Pinned to v6.1.0 (Node 24) commit SHA to mitigate tag-hijacking risks.
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 50
+          persist-credentials: true
+
+      - name: Run NandCommit automation
+        shell: bash
+        env:
+          AUTO_COMMIT_ENABLED: ${{ vars.AUTO_COMMIT_ENABLED }}
+          TIMEZONE: ${{ vars.TIMEZONE }}
+          COMMIT_HOUR: ${{ vars.COMMIT_HOUR }}
+          COMMIT_AUTHOR_NAME: ${{ vars.COMMIT_AUTHOR_NAME }}
+          COMMIT_AUTHOR_EMAIL: ${{ vars.COMMIT_AUTHOR_EMAIL }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.dry_run) || vars.DRY_RUN }}
+          COMMIT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode != 'from-config' && inputs.mode || vars.COMMIT_MODE }}
+          IGNORE_HOUR_WINDOW: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.ignore_hour_window) || 'false' }}
+          TRIGGER_EVENT: ${{ github.event_name }}
+        run: bash ./scripts/auto-commit.sh

@@ -69,65 +69,119 @@ normalize_bool() {
   printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]'
 }
 
-read_json_value() {
+load_config_from_json() {
   local file="$1"
-  local dotted_key="$2"
+  local line key val
 
+  local raw_lines
   if command -v jq >/dev/null 2>&1; then
-    jq -r --arg path "$dotted_key" '
-      ($path | split(".")) as $keys |
-      getpath($keys) |
-      if . == null then "" else tostring end
-    ' "$file"
+    raw_lines="$(jq -r '
+      def s(v): if v == null then "" else (v | tostring) end;
+      "AUTO_COMMIT_ENABLED=" + s(.AUTO_COMMIT_ENABLED),
+      "TIMEZONE=" + s(.TIMEZONE),
+      "COMMIT_HOUR=" + s(.COMMIT_HOUR),
+      "COMMIT_AUTHOR_NAME=" + s(.COMMIT_AUTHOR_NAME),
+      "COMMIT_AUTHOR_EMAIL=" + s(.COMMIT_AUTHOR_EMAIL),
+      "DRY_RUN=" + s(.DRY_RUN),
+      "COMMIT_MODE=" + s(.COMMIT_MODE),
+      "REPORT_PATH=" + s(.REAL_ACTIVITY.REPORT_PATH),
+      "CHECK_EXTERNAL_LINKS=" + s(.REAL_ACTIVITY.CHECK_EXTERNAL_LINKS),
+      "EXTERNAL_LINK_TIMEOUT_SECONDS=" + s(.REAL_ACTIVITY.EXTERNAL_LINK_TIMEOUT_SECONDS)
+    ' "$file")"
   elif command -v python3 >/dev/null 2>&1 && python3 -c "import json" >/dev/null 2>&1; then
-    python3 - "$file" "$dotted_key" <<'PY'
+    raw_lines="$(python3 - "$file" <<'PY'
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as fh:
-    cur = json.load(fh)
-for part in sys.argv[2].split("."):
-    if isinstance(cur, dict) and part in cur:
-        cur = cur[part]
-    else:
-        cur = None
-        break
-if cur is None:
-    print("")
-elif isinstance(cur, bool):
-    print("true" if cur else "false")
-else:
-    print(str(cur))
+    d = json.load(fh)
+ra = d.get("REAL_ACTIVITY") if isinstance(d.get("REAL_ACTIVITY"), dict) else {}
+def fmt(v):
+    if v is None: return ""
+    if isinstance(v, bool): return "true" if v else "false"
+    return str(v).replace("\n", " ").replace("\r", "")
+pairs = [
+    ("AUTO_COMMIT_ENABLED", d.get("AUTO_COMMIT_ENABLED")),
+    ("TIMEZONE", d.get("TIMEZONE")),
+    ("COMMIT_HOUR", d.get("COMMIT_HOUR")),
+    ("COMMIT_AUTHOR_NAME", d.get("COMMIT_AUTHOR_NAME")),
+    ("COMMIT_AUTHOR_EMAIL", d.get("COMMIT_AUTHOR_EMAIL")),
+    ("DRY_RUN", d.get("DRY_RUN")),
+    ("COMMIT_MODE", d.get("COMMIT_MODE")),
+    ("REPORT_PATH", ra.get("REPORT_PATH")),
+    ("CHECK_EXTERNAL_LINKS", ra.get("CHECK_EXTERNAL_LINKS")),
+    ("EXTERNAL_LINK_TIMEOUT_SECONDS", ra.get("EXTERNAL_LINK_TIMEOUT_SECONDS")),
+]
+for k, v in pairs:
+    print(f"{k}={fmt(v)}")
 PY
+)"
   elif command -v python >/dev/null 2>&1 && python -c "import json" >/dev/null 2>&1; then
-    python - "$file" "$dotted_key" <<'PY'
+    raw_lines="$(python - "$file" <<'PY'
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as fh:
-    cur = json.load(fh)
-for part in sys.argv[2].split("."):
-    if isinstance(cur, dict) and part in cur:
-        cur = cur[part]
-    else:
-        cur = None
-        break
-if cur is None:
-    print("")
-elif isinstance(cur, bool):
-    print("true" if cur else "false")
-else:
-    print(str(cur))
+    d = json.load(fh)
+ra = d.get("REAL_ACTIVITY") if isinstance(d.get("REAL_ACTIVITY"), dict) else {}
+def fmt(v):
+    if v is None: return ""
+    if isinstance(v, bool): return "true" if v else "false"
+    return str(v).replace("\n", " ").replace("\r", "")
+pairs = [
+    ("AUTO_COMMIT_ENABLED", d.get("AUTO_COMMIT_ENABLED")),
+    ("TIMEZONE", d.get("TIMEZONE")),
+    ("COMMIT_HOUR", d.get("COMMIT_HOUR")),
+    ("COMMIT_AUTHOR_NAME", d.get("COMMIT_AUTHOR_NAME")),
+    ("COMMIT_AUTHOR_EMAIL", d.get("COMMIT_AUTHOR_EMAIL")),
+    ("DRY_RUN", d.get("DRY_RUN")),
+    ("COMMIT_MODE", d.get("COMMIT_MODE")),
+    ("REPORT_PATH", ra.get("REPORT_PATH")),
+    ("CHECK_EXTERNAL_LINKS", ra.get("CHECK_EXTERNAL_LINKS")),
+    ("EXTERNAL_LINK_TIMEOUT_SECONDS", ra.get("EXTERNAL_LINK_TIMEOUT_SECONDS")),
+]
+for k, v in pairs:
+    print(f"{k}={fmt(v)}")
 PY
+)"
   elif command -v node >/dev/null 2>&1; then
-    node -e '
+    raw_lines="$(node -e '
       const fs = require("fs");
-      let cur = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-      for (const k of process.argv[2].split(".")) {
-        cur = (cur && typeof cur === "object" && k in cur) ? cur[k] : null;
-      }
-      process.stdout.write(cur === null || cur === undefined ? "" : String(cur));
-    ' "$file" "$dotted_key"
+      const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+      const ra = (d && typeof d.REAL_ACTIVITY === "object" && d.REAL_ACTIVITY) || {};
+      const fmt = (v) => (v === null || v === undefined) ? "" : String(v).replace(/[\r\n]+/g, " ");
+      const pairs = [
+        ["AUTO_COMMIT_ENABLED", d.AUTO_COMMIT_ENABLED],
+        ["TIMEZONE", d.TIMEZONE],
+        ["COMMIT_HOUR", d.COMMIT_HOUR],
+        ["COMMIT_AUTHOR_NAME", d.COMMIT_AUTHOR_NAME],
+        ["COMMIT_AUTHOR_EMAIL", d.COMMIT_AUTHOR_EMAIL],
+        ["DRY_RUN", d.DRY_RUN],
+        ["COMMIT_MODE", d.COMMIT_MODE],
+        ["REPORT_PATH", ra.REPORT_PATH],
+        ["CHECK_EXTERNAL_LINKS", ra.CHECK_EXTERNAL_LINKS],
+        ["EXTERNAL_LINK_TIMEOUT_SECONDS", ra.EXTERNAL_LINK_TIMEOUT_SECONDS],
+      ];
+      for (const [k, v] of pairs) process.stdout.write(`${k}=${fmt(v)}\n`);
+    ' "$file")"
   else
     log_error "No JSON parser available (requires jq, python3, python, or node)."
     exit 1
   fi
+
+  while IFS= read -r line; do
+    [[ -z "$line" ]] && continue
+    key="${line%%=*}"
+    val="${line#*=}"
+    case "$key" in
+      AUTO_COMMIT_ENABLED) cfg_enabled="$val" ;;
+      TIMEZONE) cfg_timezone="$val" ;;
+      COMMIT_HOUR) cfg_hour="$val" ;;
+      COMMIT_AUTHOR_NAME) cfg_author_name="$val" ;;
+      COMMIT_AUTHOR_EMAIL) cfg_author_email="$val" ;;
+      DRY_RUN) cfg_dry_run="$val" ;;
+      COMMIT_MODE) cfg_mode="$val" ;;
+      REPORT_PATH) cfg_report_path="$val" ;;
+      CHECK_EXTERNAL_LINKS) cfg_check_ext="$val" ;;
+      EXTERNAL_LINK_TIMEOUT_SECONDS) cfg_ext_timeout="$val" ;;
+    esac
+  done <<< "$raw_lines"
 }
 
 resolve_timezone_now() {
@@ -238,16 +292,17 @@ if [[ ! -f "$CONFIG_FILE" ]]; then
 fi
 
 # Load configuration: environment variables override config/settings.json when non-empty.
-cfg_enabled="$(read_json_value "$CONFIG_FILE" "AUTO_COMMIT_ENABLED")"
-cfg_timezone="$(read_json_value "$CONFIG_FILE" "TIMEZONE")"
-cfg_hour="$(read_json_value "$CONFIG_FILE" "COMMIT_HOUR")"
-cfg_author_name="$(read_json_value "$CONFIG_FILE" "COMMIT_AUTHOR_NAME")"
-cfg_author_email="$(read_json_value "$CONFIG_FILE" "COMMIT_AUTHOR_EMAIL")"
-cfg_dry_run="$(read_json_value "$CONFIG_FILE" "DRY_RUN")"
-cfg_mode="$(read_json_value "$CONFIG_FILE" "COMMIT_MODE")"
-cfg_report_path="$(read_json_value "$CONFIG_FILE" "REAL_ACTIVITY.REPORT_PATH")"
-cfg_check_ext="$(read_json_value "$CONFIG_FILE" "REAL_ACTIVITY.CHECK_EXTERNAL_LINKS")"
-cfg_ext_timeout="$(read_json_value "$CONFIG_FILE" "REAL_ACTIVITY.EXTERNAL_LINK_TIMEOUT_SECONDS")"
+cfg_enabled=""
+cfg_timezone=""
+cfg_hour=""
+cfg_author_name=""
+cfg_author_email=""
+cfg_dry_run=""
+cfg_mode=""
+cfg_report_path=""
+cfg_check_ext=""
+cfg_ext_timeout=""
+load_config_from_json "$CONFIG_FILE"
 
 AUTO_COMMIT_ENABLED="$(normalize_bool "${AUTO_COMMIT_ENABLED:-$cfg_enabled}")"
 TIMEZONE="${TIMEZONE:-${cfg_timezone:-Asia/Jakarta}}"
